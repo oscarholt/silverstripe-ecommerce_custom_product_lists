@@ -2,19 +2,23 @@
 
 namespace Sunnysideup\EcommerceCustomProductLists\Tasks;
 
-use SilverStripe\Dev\BuildTask;
 use SilverStripe\ORM\DB;
+use SilverStripe\PolyExecution\PolyCommand;
+use SilverStripe\PolyExecution\PolyOutput;
 use Sunnysideup\EcommerceCustomProductLists\Model\CustomProductListAction;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 
-class RunCustomProductListActions extends BuildTask
+class RunCustomProductListActions extends PolyCommand
 {
-    protected $title = 'Run Custom Product List actions.';
+    protected string $title = 'Run Custom Product List actions.';
 
-    protected $description = 'Goes throught all the product custom lists actions and, if they are current, runs them.';
+    protected static string $description = 'Goes throught all the product custom lists actions and, if they are current, runs them.';
 
-    protected $verbose = true;
+    protected bool $verbose = true;
 
-    private static $segment = 'run-custom-product-list-actions';
+    protected static string $commandName = 'run-custom-product-list-actions';
 
     public function setVerbose(bool $b)
     {
@@ -25,33 +29,48 @@ class RunCustomProductListActions extends BuildTask
 
     protected array $messages = [];
 
-    public function run($request)
+    protected function execute(InputInterface $input, PolyOutput $output): int
     {
+        if ($input->getOption('quiet')) {
+            $this->setVerbose(false);
+        }
+
         $lists = [
             'Start Actions' => CustomProductListAction::get_current_actions_to_start(),
             'End Actions' => CustomProductListAction::get_current_actions_to_end(),
         ];
         foreach ($lists as $title => $list) {
-            $this->outputMessage($title);
+            $this->outputMessage($output, $title);
             foreach ($list as $runner) {
                 $messages = $runner->doRunNow();
                 foreach ($messages as $message) {
-                    $this->outputMessage('    ' . $message);
+                    $this->outputMessage($output, '    ' . $message);
                 }
             }
         }
-        $this->outputMessage('--- DONE ---');
-        if (! $this->verbose) {
-            return $this->messages;
-        }
+
+        return Command::SUCCESS;
     }
 
-    protected function outputMessage(string $message)
+    protected function outputMessage(PolyOutput $output, string $message): void
     {
         if ($this->verbose) {
+            $output->writeln($message);
             DB::alteration_message($message);
         } else {
             $this->messages[] = $message;
         }
+    }
+
+    protected function getOptions(): array
+    {
+        return [
+            new InputOption(
+                'quiet',
+                'q',
+                InputOption::VALUE_NONE,
+                'Suppress console output and only collect messages.'
+            ),
+        ];
     }
 }
